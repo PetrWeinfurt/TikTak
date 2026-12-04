@@ -70,6 +70,7 @@ export function oprav(surova) {
     rekordy: jeObjekt(d.rekordy) ? d.rekordy : {},
     historie: Array.isArray(d.historie) ? d.historie.filter(jeObjekt).slice(0, 30) : [],
     beh: jeObjekt(d.beh) && Array.isArray(d.beh.kroky) && d.beh.kroky.length ? d.beh : null,
+    plochaSkryto: cislo(d.plochaSkryto, 0, 0),
   };
   if (!vysledek.deti.some((x) => x.id === vysledek.aktivniDite)) vysledek.aktivniDite = vysledek.deti[0].id;
   return vysledek;

@@ -8,7 +8,7 @@ import { nacti, uloz, noveId } from './uloziste.js';
 import { Prehravac, rekni } from './zvuk.js';
 import { maskot } from './maskot.js';
 
-const VERZE = '0.1.0+d44c9b8';
+const VERZE = '0.2.0+cf60c8d';
 const koren = document.getElementById('app');
 const zvuk = new Prehravac();
 let data = nacti();
@@ -17,6 +17,17 @@ let modal = null;            // { typ, ... }
 let tik = null;              // interval časovače kroku
 let wakeLock = null;
 const now = () => Date.now();
+// Přidání na plochu: Android/Chrome umí systémovou instalaci (beforeinstallprompt), iOS jen ručně přes Sdílet.
+const PLOCHA_PAUZA_MS = 14 * 24 * 3600 * 1000;
+let instalace = null; // uložená událost beforeinstallprompt
+const naPlose = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const jeIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function ukazPlochu() {
+  if (naPlose() || now() - (data.plochaSkryto || 0) < PLOCHA_PAUZA_MS) return null;
+  if (instalace) return 'android';
+  if (jeIOS()) return 'ios';
+  return null;
+}
 const nahodne = (pole) => pole[Math.floor(Math.random() * pole.length)];
 const malyPohyb = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,7 +98,19 @@ function domu() {
     <div class="domu-maskot">${maskot('vesele')}<p class="bublina">Co dneska zvládneme?</p></div>
     ${deti}
     <main class="rutiny-mrizka">${karty || '<p class="prazdne">Zatím tu nic není. Rodič přidá rutinu přes ⚙️.</p>'}</main>
+    ${pruhPlochy()}
   </div>`;
+}
+
+function pruhPlochy() {
+  const kde = ukazPlochu();
+  if (!kde) return '';
+  return `<aside class="pruh-plocha" aria-label="Přidat na plochu">
+    <span class="pp-ikona" aria-hidden="true">${maskot('vesele', { barva: '#5b4bdb' })}</span>
+    <span class="pp-text"><b>Tik Ťak na plochu</b><small>Otevře se přes celý displej</small></span>
+    <button class="tlacitko pp-pridat" data-akce="${kde === 'android' ? 'plocha-instaluj' : 'plocha-navod'}">📲 Přidat</button>
+    <button class="ikona pp-zavrit" data-akce="plocha-skryj" aria-label="Teď ne">✕</button>
+  </aside>`;
 }
 
 function pozadiRutiny(b) { return `style="--b:${b.hlavni};--bt:${b.tmava};--bs:${b.svetla}"`; }
@@ -342,6 +365,7 @@ function rodicNastaveni() {
     <button class="tlacitko nebezpecne" data-akce="obnovit-vychozi">Obnovit výchozí rutiny</button>
     <div class="info">
       <h3>Na plochu telefonu</h3>
+      ${naPlose() ? '<p>✓ Tik Ťak běží z plochy.</p>' : instalace ? '<button class="tlacitko" data-akce="plocha-instaluj">📲 Přidat na plochu</button>' : ''}
       <p><b>iPhone:</b> v Safari Sdílet ⬆ → Přidat na plochu. <b>Android:</b> v Chrome ⋮ → Přidat na plochu / Instalovat.</p>
       <p>Data zůstávají jen v tomto zařízení. Verze ${VERZE}.</p>
     </div>
@@ -410,6 +434,17 @@ function vykresliModal() {
       <p class="dialog-text">${esc(modal.text)}</p>
       <div class="dialog-tlacitka"><button class="tlacitko druhe" data-akce="modal-ne">Zpět</button>
       <button class="tlacitko nebezpecne" data-akce="modal-ano" autofocus>${esc(modal.ano || 'Ano')}</button></div></div></div>`;
+  }
+  if (modal.typ === 'plocha') {
+    return `<div class="overlay" role="dialog" aria-modal="true" aria-label="Přidat na plochu"><div class="karta-dialog svetly navod-plocha">
+      <h2>Na plochu iPhonu</h2>
+      <ol>
+        <li><span class="nk">1</span><span>Dole v Safari klepni na <b>Sdílet</b> <svg viewBox="0 0 24 24" width="22" height="22" aria-label="ikona Sdílet"><path d="M12 3v12M7 8l5-5 5 5" fill="none" stroke="#1e88e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 11H5v10h14V11h-1" fill="none" stroke="#1e88e5" stroke-width="2.2" stroke-linecap="round"/></svg></span></li>
+        <li><span class="nk">2</span><span>Sjeď níž a vyber <b>Přidat na plochu</b> ➕</span></li>
+        <li><span class="nk">3</span><span>Vpravo nahoře klepni na <b>Přidat</b></span></li>
+      </ol>
+      <p class="navod-pozn">Pak spouštěj Tik Ťak ikonou budíku. Jména dětí a rutiny nastav až tam – appka na ploše má vlastní paměť.</p>
+      <button class="tlacitko druhe" data-akce="modal-ne" autofocus>Rozumím</button></div></div>`;
   }
   if (modal.typ === 'emoji') {
     return `<div class="overlay" role="dialog" aria-modal="true" aria-label="Vyber obrázek"><div class="karta-dialog svetly">
@@ -644,6 +679,20 @@ const AKCE = {
     modal = { typ: 'potvrd', text: 'Vrátit výchozí 4 rutiny? Vlastní rutiny se smažou.', ano: 'Obnovit', akce: () => { data.rutiny = vychoziRutiny(); data.rekordy = {}; ulozit(); } };
     render();
   },
+  'plocha-instaluj': async () => {
+    if (!instalace) { if (jeIOS()) { modal = { typ: 'plocha' }; render(); } return; }
+    const ev = instalace;
+    try {
+      await ev.prompt();
+      const volba = await ev.userChoice;
+      if (volba?.outcome === 'accepted') instalace = null;
+      else data.plochaSkryto = now();
+      ulozit();
+    } catch { instalace = null; }
+    render();
+  },
+  'plocha-navod': () => { modal = { typ: 'plocha' }; render(); },
+  'plocha-skryj': () => { data.plochaSkryto = now(); ulozit(); render(); },
   'test-zvuku': () => { zvuk.nastavHlasitost(data.nastaveni.hlasitost); zvuk.odemkni(); setTimeout(() => zvuk.efekt('fanfara'), 60); mluv('Ahoj! Já jsem Ťik.'); },
   'modal-ano': () => { const a = modal?.akce; modal = null; a?.(); render(); },
   'modal-ne': () => { modal = null; render(); },
@@ -702,6 +751,13 @@ if (data.beh) {
   if (jeKonec(data.beh)) { data.beh = null; ulozit(); }
   else { obr = { typ: 'krok' }; drzDisplej(true); }
 }
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  instalace = e;
+  if (['domu', 'rodic'].includes(obr.typ) && !modal) render();
+});
+window.addEventListener('appinstalled', () => { instalace = null; if (obr.typ === 'domu') render(); });
+
 render();
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !globalThis.__BEZ_SW__) {

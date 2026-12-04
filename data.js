@@ -89,6 +89,7 @@ export function vychoziData() {
     rekordy: {},
     historie: [],
     beh: null,
+    plochaSkryto: 0,
   };
 }
 
