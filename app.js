@@ -3,12 +3,18 @@ import {
   zahajBeh, stavKroku, udalosti, dokonciKrok, preskocKrok, pauza, pokracuj,
   jeKonec, vyhodnot, formatCas, delkaRutiny, MEZIHRA_MS,
 } from './logika.js';
-import { BARVY, MELODIE, EMOJI_KROKU, EMOJI_RUTIN, AVATARY, TEXTY, vychoziRutiny } from './data.js';
+import { BARVY, MELODIE, EMOJI_KROKU, EMOJI_RUTIN, AVATARY, TEXTY, VZHLEDY, vychoziRutiny } from './data.js';
 import { nacti, uloz, noveId } from './uloziste.js';
 import { Prehravac, rekni } from './zvuk.js';
-import { maskot } from './maskot.js';
+import { maskot, maskotZKostek } from './maskot.js';
+import { pripravTextury, pixelEmoji, hrdina, krumpac } from './textury.js';
+import {
+  plan, kostkyPlanu, krajSveta, novySvet, kostkyZaRutinu, polozKostku, nabidkaStaveb, vyberStavbu,
+  KRUMPACE, NAZVY_KOSTEK, DRUHY, VRSTVY, stupen, vrstvaKroku, paleta, upravParcelu, PARCELA_S, PARCELA_V,
+  vyberOdmenu, TIPY_ODMEN, EMOJI_ODMEN,
+} from './motivace.js';
 
-const VERZE = '0.2.0+cf60c8d';
+const VERZE = '2.0.0+65ec09b';
 const koren = document.getElementById('app');
 const zvuk = new Prehravac();
 let data = nacti();
@@ -39,6 +45,15 @@ function ulozit() { uloz(data); }
 const dite = () => data.deti.find((d) => d.id === data.aktivniDite) || data.deti[0];
 const rutina = (id) => data.rutiny.find((r) => r.id === id);
 const barva = (klic) => BARVY[klic] || BARVY.more;
+const jsouKostky = () => data.nastaveni.vzhled === 'kostky';
+/** Obrázek pro dětské obrazovky: v kostičkovém vzhledu pixelový, jinak obyčejné emoji. */
+const obrazek = (e) => (jsouKostky() ? pixelEmoji(e) : esc(e));
+const kostka = '<i class="kostka-ikona" aria-hidden="true"></i>';
+const tvar = (n, jedna, dve, pet) => (n === 1 ? jedna : n >= 2 && n <= 4 ? dve : pet);
+function nastavVzhled() {
+  document.documentElement.dataset.vzhled = data.nastaveni.vzhled;
+  maskotZKostek(jsouKostky());
+}
 
 function nastavBarvuListy(hex) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', hex);
@@ -62,12 +77,12 @@ function render() {
   const stejna = koren.dataset.obr === obr.typ;
   if (tik && obr.typ !== 'krok') { clearInterval(tik); tik = null; }
   koren.dataset.obr = obr.typ;
-  const R = { domu, prehled, odpocet, krok: krokObr, cil, zamek, rodic, editor }[obr.typ] || domu;
+  const R = { domu, prehled, odpocet, krok: krokObr, cil, svet: svetObr, parcela: parcelaObr, odmeny: odmenyObr, zamek, rodic, editor }[obr.typ] || domu;
   koren.innerHTML = R() + (modal ? vykresliModal() : '');
   document.body.dataset.obr = obr.typ;
   if (stejna) window.scrollTo(0, y); else window.scrollTo(0, 0);
   if (obr.typ === 'krok') { aktualizujKrok(); if (!tik) tik = setInterval(aktualizujKrok, 250); }
-  if (!['krok', 'odpocet', 'prehled', 'cil'].includes(obr.typ)) nastavBarvuListy(obr.typ === 'domu' ? '#ffb703' : '#f4f1ff');
+  if (!['krok', 'odpocet', 'prehled', 'cil'].includes(obr.typ)) nastavBarvuListy(['domu', 'svet', 'parcela', 'odmeny'].includes(obr.typ) ? (jsouKostky() ? '#6cb9f2' : '#ffb703') : '#f4f1ff');
   koren.querySelector('[autofocus]')?.focus();
 }
 
@@ -78,28 +93,220 @@ function domu() {
   const deti = data.deti.length > 1
     ? `<nav class="deti" aria-label="Kdo jde?">${data.deti.map((x) => `
         <button class="dite-chip ${x.id === d.id ? 'vybrane' : ''}" data-akce="vyber-dite" data-id="${x.id}" aria-pressed="${x.id === d.id}">
-          <span class="dite-avatar">${x.avatar}</span>${esc(x.jmeno)}</button>`).join('')}</nav>` : '';
+          <span class="dite-avatar">${obrazek(x.avatar)}</span>${esc(x.jmeno)}</button>`).join('')}</nav>` : '';
   const karty = data.rutiny.map((r) => {
     const b = barva(r.barva);
     const rek = data.rekordy[r.id];
     return `<button class="rutina-karta" data-akce="prehled" data-id="${r.id}" style="--b:${b.hlavni};--bt:${b.tmava};--bs:${b.svetla}">
-      <span class="rk-emoji">${r.emoji}</span>
+      <span class="rk-emoji">${obrazek(r.emoji)}</span>
       <span class="rk-nazev">${esc(r.nazev)}</span>
       <span class="rk-info">${r.kroky.length} ${r.kroky.length === 1 ? 'krok' : r.kroky.length < 5 ? 'kroky' : 'kroků'} · ${delkaRutiny(r)} min</span>
       ${rek ? `<span class="rk-rekord">🏆 ${formatCas(rek)}</span>` : ''}
     </button>`;
   }).join('');
-  return `<div class="domu">
+  return `<div class="domu ${jeNoc() ? 'nocni' : ''}">
     <header class="domu-horni">
-      <div class="pozdrav"><span class="velky-avatar">${d.avatar}</span><span><small>Ahoj,</small><b>${esc(d.jmeno)}!</b></span></div>
+      <div class="pozdrav"><span class="velky-avatar">${obrazek(d.avatar)}</span><span><small>Ahoj,</small><b>${esc(d.jmeno)}!</b></span></div>
       ${hvezdyDitete(d)}
-      <button class="ozubene" data-akce="zamek" aria-label="Pro rodiče">⚙️</button>
+      <button class="ozubene" data-akce="zamek" aria-label="Pro rodiče">⚙️${data.prani.length ? `<span class="odznak">${data.prani.length}</span>` : ''}</button>
     </header>
-    <div class="domu-maskot">${maskot('vesele')}<p class="bublina">Co dneska zvládneme?</p></div>
+    <div class="domu-maskot">${jsouKostky() ? hrdina(d.avatar, KRUMPACE[stupen(d.svet.xp)], 'stoji') : maskot('vesele')}
+      <div class="domu-xp"><p class="bublina">${jsouKostky() ? 'Jdeme do dolu?' : 'Co dneska zvládneme?'}</p>${pruhXp(d.svet.xp)}</div></div>
     ${deti}
+    ${motivacniKarty(d)}
     <main class="rutiny-mrizka">${karty || '<p class="prazdne">Zatím tu nic není. Rodič přidá rutinu přes ⚙️.</p>'}</main>
     ${pruhPlochy()}
   </div>`;
+}
+
+// ───────── můj svět a odměny ─────────
+
+/** Venku v appce je tma, když je tma doma (19–6 h). */
+const jeNoc = () => { const h = new Date(now()).getHours(); return h >= 19 || h < 6; };
+
+/** Zkušenost do dalšího krumpáče. */
+function pruhXp(xp) {
+  const st = stupen(xp), k = KRUMPACE[st], n = KRUMPACE[st + 1];
+  return `<div class="xp">${krumpac(k)}<span class="xp-text"><b>${k.nazev}</b>${n
+    ? `${pruhPostupu(xp - k.od, n.od - k.od)}<small>Ještě ⭐ ${n.od - xp} a máš lepší</small>` : '<small>Nejlepší ze všech!</small>'}</span></div>`;
+}
+
+/** Stavba podle plánu: položené kostky plné, chybějící jen naznačené. */
+function kresliStavbu(p, polozeno = null, { novy = null } = {}) {
+  const je = polozeno && new Set(polozeno);
+  const kostky = kostkyPlanu(p);
+  const dalsi = je ? kostky.findIndex((_, i) => !je.has(i)) : -1;
+  return `<div class="stavba" style="--w:${p.radky[0].length};--h:${p.radky.length}">${kostky.map((k, i) => {
+    const tr = !je || je.has(i) ? (i === novy ? 'nova' : '') : i === dalsi ? 'chybi dalsi' : 'chybi';
+    return `<i class="${tr}" ${je ? `data-i="${i}"` : ''} style="grid-area:${k.y + 1}/${k.x + 1};background-image:var(--t-${k.druh})"></i>`;
+  }).join('')}</div>`;
+}
+
+const pruhPostupu = (cast, celek) => `<span class="postup"><span style="width:${Math.min(100, Math.round((cast / celek) * 100))}%"></span></span>`;
+
+/** Nejbližší odměna: nejlevnější, na kterou dítě ještě nemá, jinak nejdražší dostupná. */
+function nejblizsiOdmena(d) {
+  const o = [...data.odmeny].sort((a, b) => a.cena - b.cena);
+  return o.find((x) => x.cena > d.hvezdy) || o[o.length - 1];
+}
+
+function motivacniKarty(d) {
+  const s = d.svet;
+  const p = plan(s.stavba);
+  const celek = p ? kostkyPlanu(p).length : 0;
+  const o = nejblizsiOdmena(d);
+  return `<div class="motivace ${o ? 'dve' : ''}">
+    <button class="motiv-karta svet-karta kraj-${krajSveta(s).id}" data-akce="svet">
+      <span class="mk-nahled">${kresliStavbu(p || nabidkaStaveb(s)[0], p ? s.polozeno : [])}</span>
+      <span class="mk-text"><b>Můj svět</b>
+        ${p ? `<small>${esc(p.nazev)} ${s.polozeno.length}/${celek}</small>${pruhPostupu(s.polozeno.length, celek)}` : '<small>Vyber si, co postavíš</small>'}
+        ${s.kostky ? `<span class="mk-kostky">${kostka} ${s.kostky}</span>` : ''}</span>
+    </button>
+    ${o ? `<button class="motiv-karta odmeny-karta" data-akce="odmeny">
+      <span class="mk-emoji">${obrazek(o.emoji)}</span>
+      <span class="mk-text"><b>Odměny</b><small>⭐ ${Math.min(d.hvezdy, o.cena)}/${o.cena}</small>${pruhPostupu(d.hvezdy, o.cena)}</span>
+    </button>` : ''}
+  </div>`;
+}
+
+/** Hrdina a obyvatelé hotových staveb se procházejí po zemi (nejvýš 5 posledních). */
+function obyvatele(d) {
+  const zvirata = [...new Set(d.svet.hotove.map((h) => plan(h.id).obyvatel))].slice(-5);
+  return `<div class="obyvatele" aria-hidden="true">${zvirata.map((z, i) => `<span class="zvire" style="--od:${8 + i * 15}vw;--t:${9 + i * 2}s">${pixelEmoji(z)}</span>`).join('')}
+    ${hrdina(d.avatar, KRUMPACE[stupen(d.svet.xp)], 'chodi')}</div>`;
+}
+
+const prepinacSveta = (kde) => `<nav class="svet-prepinac">
+  <button data-akce="svet" aria-pressed="${kde === 'svet'}">Podle plánu</button>
+  <button data-akce="parcela" aria-pressed="${kde === 'parcela'}">Moje parcela</button></nav>`;
+
+function hlavickaSveta(d) {
+  return `<header class="lista"><button class="kulate" data-akce="domu" aria-label="Zpět">←</button><h1>Můj svět</h1>
+      <span class="hvezdy-pocet pocet-kostek" aria-label="Kostky: ${d.svet.kostky}">${kostka} <b>${d.svet.kostky}</b></span></header>`;
+}
+
+function parcelaObr() {
+  const d = dite();
+  const s = d.svet;
+  const kraj = krajSveta(s);
+  const umi = paleta(s.xp);
+  const vyb = obr.vyber || 'P';
+  const dalsi = KRUMPACE[stupen(s.xp) + 1];
+  const pole = [...s.parcela].map((z, i) => `<i ${z === '.' ? '' : `style="background-image:var(--t-${DRUHY[z]})"`} class="${i === obr.novy && z !== '.' ? 'nova' : ''}" data-i="${i}"></i>`).join('');
+  return `<div class="svet parcela-obr kraj-${kraj.id} ${jeNoc() ? 'nocni' : ''}">
+    ${hlavickaSveta(d)}${prepinacSveta('parcela')}
+    <div class="scena"><div class="parcela" style="--w:${PARCELA_S};--h:${PARCELA_V}" data-akce="parcela-klep" role="img" aria-label="Moje parcela">${pole}</div></div>
+    <div class="zem" style="--zem:var(--t-${kraj.zem})"></div>
+    <section class="svet-dole">
+      <p>${vyb === '.' ? 'Klepni na kostku a vytěžíš ji zpátky.' : s.kostky ? `${NAZVY_KOSTEK[vyb]} – klepni, kam kostku dáš.` : 'Kostky došly. Další dostaneš za rutinu!'}</p>
+      <div class="inventar" role="group" aria-label="Kostky">
+        <button data-akce="parcela-vyber" data-id="." aria-pressed="${vyb === '.'}" aria-label="Krumpáč: vytěžit">${krumpac(KRUMPACE[stupen(s.xp)])}</button>
+        ${[...umi].map((z) => `<button data-akce="parcela-vyber" data-id="${z}" aria-pressed="${vyb === z}" aria-label="${NAZVY_KOSTEK[z]}"><i style="background-image:var(--t-${DRUHY[z]})"></i></button>`).join('')}
+      </div>
+      ${dalsi ? `<p class="odemkne">${krumpac(dalsi)} ${dalsi.nazev} odemkne: ${[...dalsi.kostky].map((z) => `<i class="kostka-ikona" style="background-image:var(--t-${DRUHY[z]})"></i>`).join(' ')}</p>` : ''}
+    </section>
+  </div>`;
+}
+
+function klepniNaParcelu(i) {
+  const d = dite();
+  const znak = obr.vyber || 'P';
+  const v = upravParcelu(d.svet, i, znak);
+  if (!v) { if (znak !== '.') zvuk.efekt('bup'); return; }
+  d.svet = v; ulozit(); vibruj(20);
+  zvuk.nastavHlasitost(data.nastaveni.hlasitost); zvuk.odemkni(); zvuk.efekt(znak === '.' ? 'bup' : 'poloz');
+  obr = { ...obr, novy: znak === '.' ? null : i }; render();
+}
+
+function svetObr() {
+  const d = dite();
+  const s = d.svet;
+  const p = plan(s.stavba);
+  const oslava = obr.dostaveno ? plan(obr.dostaveno.id) : null;
+  const kraj = oslava ? krajSveta({ kolo: obr.dostaveno.kolo }) : krajSveta(s);
+  const celek = p ? kostkyPlanu(p).length : 0;
+  let scena, dole;
+  if (oslava) {
+    scena = kresliStavbu(oslava);
+    dole = `<h2>${esc(oslava.nazev)} stojí! 🎉</h2>
+      <p class="novy-obyvatel">${pixelEmoji(oslava.obyvatel)} Nastěhoval se nový kamarád!</p>
+      ${obr.dostaveno.kolo !== s.kolo ? `<p>Máš postaveno všechno! Čeká na tebe nový kraj: <b>${krajSveta(s).nazev}</b>.</p>` : ''}
+      <button class="velke-tlacitko" data-akce="svet-dal">Co dál? ▶</button>`;
+  } else if (p) {
+    scena = kresliStavbu(p, s.polozeno, { novy: obr.novy });
+    dole = `<h2>${esc(p.nazev)} <span class="tise">${s.polozeno.length}/${celek}</span></h2>
+      ${s.kostky ? `<button class="velke-tlacitko" data-akce="svet-poloz">Polož kostku</button>
+        <p>${tvar(s.kostky, 'Zbývá ti', 'Zbývají ti', 'Zbývá ti')} ${s.kostky} ${tvar(s.kostky, 'kostka', 'kostky', 'kostek')}.</p>`
+      : `<p class="bublina">Kostky došly. Další dostaneš za rutinu!</p>
+        <button class="velke-tlacitko" data-akce="domu">Domů 🏠</button>`}`;
+  } else {
+    scena = `<div class="stavby-nabidka">${nabidkaStaveb(s).map((x) => `
+      <button class="nabidka-karta" data-akce="svet-vyber" data-id="${x.id}">${kresliStavbu(x)}<b>${esc(x.nazev)}</b><small>${kostkyPlanu(x).length} kostek</small></button>`).join('')}</div>`;
+    dole = '<h2>Co postavíš teď?</h2>';
+  }
+  return `<div class="svet kraj-${kraj.id} ${jeNoc() ? 'nocni' : ''}">
+    ${hlavickaSveta(d)}${oslava ? '' : prepinacSveta('svet')}
+    <div class="scena" ${p && !oslava ? `data-akce="svet-klep" role="img" aria-label="${esc(p.nazev)}, položeno ${s.polozeno.length} z ${celek}"` : ''}>${scena}</div>
+    <div class="zem" style="--zem:var(--t-${kraj.zem})">${p || oslava ? obyvatele(d) : ''}</div>
+    <section class="svet-dole">${dole}
+      ${s.hotove.length ? `<h3>Už stojí (${s.hotove.length})</h3>
+      <div class="mesto" tabindex="0" role="group" aria-label="Moje stavby">${[...s.hotove].reverse().map((h) => `<figure>${kresliStavbu(plan(h.id))}<figcaption>${esc(plan(h.id).nazev)}</figcaption></figure>`).join('')}</div>` : ''}
+    </section>
+  </div>`;
+}
+
+function polozVeSvete(index = null) {
+  const d = dite();
+  const kolo = d.svet.kolo, id = d.svet.stavba;
+  const v = polozKostku(d.svet, index);
+  if (!v) return;
+  d.svet = v.svet; ulozit();
+  vibruj(30);
+  obr = { typ: 'svet', novy: v.index };
+  if (data.nastaveni.hlasitost) { zvuk.nastavHlasitost(data.nastaveni.hlasitost); zvuk.odemkni(); }
+  if (v.hotovo) {
+    obr = { typ: 'svet', dostaveno: { id, kolo } };
+    zvuk.efekt('fanfara'); mluv(TEXTY.hlas.stavba(plan(id).nazev));
+    render(); konfety(60);
+  } else { zvuk.efekt('poloz'); render(); }
+}
+
+function odmenyObr() {
+  const d = dite();
+  const moje = data.prani.filter((x) => x.diteId === d.id);
+  return `<div class="odmeny-obr domu">
+    <header class="lista"><button class="kulate" data-akce="domu" aria-label="Zpět">←</button><h1>Odměny</h1>${hvezdyDitete(d)}</header>
+    ${moje.length ? `<ul class="listky prani">${moje.map((x) => `<li class="listek"><span class="l-emoji">${obrazek(x.emoji)}</span><span class="l-nazev">${esc(x.nazev)}<small>Vybráno! Řekni to rodičům.</small></span><span class="l-cas">✓</span></li>`).join('')}</ul>` : ''}
+    <ul class="listky">${[...data.odmeny].sort((a, b) => a.cena - b.cena).map((o) => {
+      const ma = d.hvezdy >= o.cena;
+      return `<li class="listek"><span class="l-emoji">${obrazek(o.emoji)}</span>
+        <span class="l-nazev">${esc(o.nazev)}<small>${ma ? `⭐ ${o.cena}` : `Ještě ⭐ ${o.cena - d.hvezdy}`}</small>${ma ? '' : pruhPostupu(d.hvezdy, o.cena)}</span>
+        ${ma ? `<button class="tlacitko chci" data-akce="odmena-chci" data-id="${o.id}" aria-label="Chci: ${esc(o.nazev)}">Chci!</button>` : ''}</li>`;
+    }).join('')}</ul>
+  </div>`;
+}
+
+function rodicOdmeny() {
+  const prani = data.prani.length ? `<h2 class="r-nadpis">Děti si vybraly</h2><ul class="seznam">${data.prani.map((x) => `
+    <li class="radek prani-radek"><span class="r-emoji">${esc(x.emoji)}</span>
+      <span class="r-text"><b>${esc(x.nazev)}</b><small>${esc(data.deti.find((d) => d.id === x.diteId)?.jmeno || '')} · ⭐ ${x.cena}</small></span>
+      <span class="r-akce"><button class="tlacitko maly" data-akce="prani-splneno" data-id="${x.id}">✓ Splněno</button>
+      <button class="tlacitko maly druhe" data-akce="prani-vratit" data-id="${x.id}">Vrátit ⭐</button></span></li>`).join('')}</ul>` : '';
+  return `${prani}
+  ${data.odmeny.length ? `<ul class="seznam">${data.odmeny.map((o) => `
+    <li class="radek odmena-radek">
+      <button class="avatar-volba" data-akce="odmena-emoji" data-id="${o.id}" aria-label="Změnit obrázek odměny">${esc(o.emoji)}</button>
+      <label class="r-text"><span class="sr">Název</span><input class="pole" data-pole="odmena-nazev" data-id="${o.id}" value="${esc(o.nazev)}" maxlength="30" aria-label="Název odměny"></label>
+      <span class="r-akce"><span class="stepper" role="group" aria-label="Cena">
+        <button class="ikona" data-akce="odmena-cena" data-id="${o.id}" data-smer="-1" aria-label="Cena méně">−</button>
+        <output>⭐ ${o.cena}</output>
+        <button class="ikona" data-akce="odmena-cena" data-id="${o.id}" data-smer="1" aria-label="Cena více">＋</button></span>
+        <button class="ikona" data-akce="odmena-smaz" data-id="${o.id}" aria-label="Smazat ${esc(o.nazev)}">🗑</button></span></li>`).join('')}</ul>`
+    : '<p class="prazdne">Zatím žádné odměny. Děti je doma uvidí, až nějakou přidáš.</p>'}
+  <button class="tlacitko pridat" data-akce="odmena-nova">＋ Přidat odměnu</button>
+  ${data.odmeny.length ? '' : '<button class="tlacitko pridat" data-akce="odmeny-tipy">💡 Vložit 4 tipy na začátek</button>'}
+  <div class="info"><p>Dítě za rutinu získá zhruba 7–9 ⭐. Odměna za 30 ⭐ tak vyjde asi na 4 rutiny.</p>
+  <p>Vybraná odměna odečte hvězdičky. Kostky ani postavený svět neubírá.</p></div>`;
 }
 
 function pruhPlochy() {
@@ -122,9 +329,9 @@ function prehled() {
   nastavBarvuListy(b.tmava);
   return `<div class="prehled barevne" ${pozadiRutiny(b)}>
     <header class="lista"><button class="kulate" data-akce="domu" aria-label="Zpět">←</button>
-      <h1><span>${r.emoji}</span> ${esc(r.nazev)}</h1></header>
+      <h1><span>${obrazek(r.emoji)}</span> ${esc(r.nazev)}</h1></header>
     <ol class="listky">${r.kroky.map((k, i) => `
-      <li class="listek" style="--i:${i}"><span class="l-emoji">${k.emoji}</span><span class="l-nazev">${esc(k.nazev)}</span>
+      <li class="listek" style="--i:${i}"><span class="l-emoji">${obrazek(k.emoji)}</span><span class="l-nazev">${esc(k.nazev)}</span>
       ${k.min ? `<span class="l-min" title="Minimálně">🔒 ${formatCas(k.min)}</span>` : ''}<span class="l-cas">${formatCas(k.limit)}</span></li>`).join('')}
     </ol>
     <p class="souhrn">Celkem ${delkaRutiny(r)} min · až ⭐ ${r.kroky.length + 2}</p>
@@ -137,12 +344,44 @@ function odpocet() {
   return `<div class="odpocet barevne" ${pozadiRutiny(b)}><div class="odpocet-cislo" aria-live="assertive">${obr.n > 0 ? obr.n : 'Start!'}</div></div>`;
 }
 
+/** Kde v dole dítě právě je: vrstva kroku podle krumpáče. */
+function vrstva(beh, i = beh.index) {
+  const d = data.deti.find((x) => x.id === beh.diteId) || dite();
+  return VRSTVY[vrstvaKroku(i, beh.kroky.length, stupen(d.svet.xp))];
+}
+
 function tecky(beh) {
   return beh.kroky.map((k, i) => {
     const v = beh.vysledky[i];
     const tr = i < beh.index ? (v?.stav === 'vcas' ? 'hotova' : v?.stav === 'pozde' ? 'pozde' : 'preskocena') : i === beh.index ? 'aktualni' : '';
-    return `<span class="tecka ${tr}" title="${esc(k.nazev)}">${i < beh.index && v?.stav === 'vcas' ? '⭐' : ''}</span>`;
+    return `<span class="tecka ${tr}" style="--ruda:var(--t-${vrstva(beh, i).druh})" title="${esc(k.nazev)}">${i < beh.index && v?.stav === 'vcas' && !jsouKostky() ? '⭐' : ''}</span>`;
   }).join('');
+}
+
+function kruhCasu(min) {
+  const O = 2 * Math.PI * 45, Oi = 2 * Math.PI * 37;
+  return `<svg class="kruh" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="45" class="kruh-stopa"/>
+          <circle cx="50" cy="50" r="45" class="kruh-cas" stroke-dasharray="${O}" stroke-dashoffset="0"/>
+          ${min ? `<circle cx="50" cy="50" r="37" class="kruh-min-stopa"/><circle cx="50" cy="50" r="37" class="kruh-min" stroke-dasharray="${Oi}" stroke-dashoffset="${Oi}"/>` : ''}
+        </svg>`;
+}
+
+// Kostičkový vzhled: místo kruhu rám ze 36 kostek, které postupně zhasínají (od horního středu po směru hodin).
+const KOSTEK_CASU = 36;
+function obvod(n) { // políčka obvodu čtverce n × n, od středu horní strany
+  const o = [];
+  for (let i = 0; i < n - 1; i++) o.push([i, 0]);
+  for (let i = 0; i < n - 1; i++) o.push([n - 1, i]);
+  for (let i = n - 1; i > 0; i--) o.push([i, n - 1]);
+  for (let i = n - 1; i > 0; i--) o.push([0, i]);
+  const od = Math.floor(n / 2);
+  return [...o.slice(od), ...o.slice(0, od)];
+}
+function ramCasu(min) {
+  const c = obvod(10).map(([x, y]) => `<rect class="kc" x="${x * 10 + 0.6}" y="${y * 10 + 0.6}" width="8.8" height="8.8"/>`).join('');
+  const m = min ? obvod(12).map(([x, y]) => `<rect class="km" x="${12 + x * 6.45}" y="${12 + y * 6.45}" width="5" height="5"/>`).join('') : '';
+  return `<svg class="kruh ram" viewBox="0 0 100 100" shape-rendering="crispEdges" aria-hidden="true"><rect class="kruh-stopa" x="0" y="0" width="100" height="100"/>${c}${m}</svg>`;
 }
 
 function krokObr() {
@@ -152,8 +391,8 @@ function krokObr() {
   nastavBarvuListy(b.tmava);
   const k = beh.kroky[beh.index];
   const dalsi = beh.kroky[beh.index + 1];
-  const O = 2 * Math.PI * 45, Oi = 2 * Math.PI * 37;
-  return `<div class="krok barevne" ${pozadiRutiny(b)}>
+  const kdo = data.deti.find((x) => x.id === beh.diteId) || dite();
+  return `<div class="krok barevne" ${pozadiRutiny(b).slice(0, -1)};--ruda:var(--t-${vrstva(beh).druh})">
     <header class="krok-horni">
       <div class="tecky" aria-label="Krok ${beh.index + 1} z ${beh.kroky.length}">${tecky(beh)}</div>
       <button class="kulate maly" data-akce="hudba" aria-label="${data.nastaveni.hudba ? 'Vypnout hudbu' : 'Zapnout hudbu'}">${data.nastaveni.hudba ? '🎵' : '🔇'}</button>
@@ -162,21 +401,18 @@ function krokObr() {
     <div class="krok-telo">
       <div class="kruh-obal">
         <div class="stitek-vyprselo" hidden>⏰ Čas vypršel <b class="presCas"></b></div>
-        <svg class="kruh" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="45" class="kruh-stopa"/>
-          <circle cx="50" cy="50" r="45" class="kruh-cas" stroke-dasharray="${O}" stroke-dashoffset="0"/>
-          ${k.min ? `<circle cx="50" cy="50" r="37" class="kruh-min-stopa"/><circle cx="50" cy="50" r="37" class="kruh-min" stroke-dasharray="${Oi}" stroke-dashoffset="${Oi}"/>` : ''}
-        </svg>
+        ${jsouKostky() ? ramCasu(k.min) : kruhCasu(k.min)}
+        ${jsouKostky() ? '<div class="blok"><div class="praskliny"></div></div>' : ''}
         <div class="kruh-stred">
-          <div class="krok-emoji">${k.emoji}</div>
+          <div class="krok-emoji">${obrazek(k.emoji)}</div>
           <div class="krok-cas" aria-live="off">${formatCas(k.limit)}</div>
           <div class="krok-cas-popis">zbývá</div>
         </div>
-        <div class="maskot-misto"><div class="maskot-obal">${maskot('vesele')}</div><p class="bublina maskot-bublina">${nahodne(TEXTY.maskot.vesele)}</p></div>
+        <div class="maskot-misto"><div class="maskot-obal">${jsouKostky() ? hrdina(kdo.avatar, KRUMPACE[stupen(kdo.svet.xp)], 'tezi') : maskot('vesele')}</div><p class="bublina maskot-bublina">${nahodne(TEXTY.maskot.vesele)}</p></div>
       </div>
       <div class="krok-ovladani">
         <h1 class="krok-nazev">${esc(k.nazev)}</h1>
-        <p class="dalsi">${dalsi ? `Potom: <span>${dalsi.emoji}</span> ${esc(dalsi.nazev)}` : 'Poslední krok! 🏁'}</p>
+        <p class="dalsi">${dalsi ? `Potom: <span>${obrazek(dalsi.emoji)}</span> ${esc(dalsi.nazev)}` : 'Poslední krok! 🏁'}</p>
         <button class="velke-tlacitko hotovo" data-akce="hotovo">
           <span class="hotovo-vypln"></span><span class="hotovo-text">Hotovo! ✓</span>
         </button>
@@ -213,8 +449,15 @@ function aktualizujKrok() {
   const casEl = q('.krok-cas');
   casEl.textContent = s.vyprselo ? formatCas(s.zbyva, { presCas: true }) : formatCas(s.zbyva);
   q('.krok-cas-popis').textContent = s.vyprselo ? 'přes čas' : 'zbývá';
-  const O = 2 * Math.PI * 45;
-  q('.kruh-cas').setAttribute('stroke-dashoffset', String(O * (1 - s.pomer)));
+  const kruh = q('.kruh-cas');
+  if (kruh) kruh.setAttribute('stroke-dashoffset', String(2 * Math.PI * 45 * (1 - s.pomer)));
+  else {
+    koren.querySelectorAll('.kc').forEach((x, i) => x.classList.toggle('zhasla', i >= Math.ceil(s.pomer * KOSTEK_CASU)));
+    // blok praská, jak krok postupuje; rozpadne se až po „Hotovo“
+    const pr = q('.praskliny'), st = Math.min(4, Math.floor((1 - s.pomer) * 5));
+    if (pr && pr.dataset.st !== String(st)) { pr.dataset.st = st; pr.style.backgroundImage = st ? `var(--t-prask${st})` : 'none'; }
+    koren.querySelectorAll('.km').forEach((x, i, v) => x.classList.toggle('sviti', i < Math.floor(s.pomerMin * v.length)));
+  }
   const mi = q('.kruh-min');
   if (mi) { const Oi = 2 * Math.PI * 37; mi.setAttribute('stroke-dashoffset', String(Oi * (1 - s.pomerMin))); }
   if (posledniFaze !== s.faze || !obal.classList.contains('faze-' + s.faze)) {
@@ -234,7 +477,7 @@ function aktualizujKrok() {
   const nalada = s.pauza ? 'spinka' : s.vyprselo ? 'hups' : s.faze === 'oranzova' ? 'pospes' : 'vesele';
   if (nalada !== posledniNalada) {
     const m = q('.maskot-obal');
-    if (m) m.innerHTML = maskot(nalada);
+    if (m && !jsouKostky()) m.innerHTML = maskot(nalada);
     const bub = q('.maskot-bublina');
     if (bub && posledniNalada !== null) bub.textContent = nahodne(TEXTY.maskot[nalada === 'hups' ? 'hups' : nalada === 'pospes' ? 'pospes' : 'vesele']);
     posledniNalada = nalada;
@@ -269,23 +512,37 @@ function pop(sel) {
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
 }
 
+function truhla() {
+  const r = (x, y, w, h, f) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  return `<svg class="truhla" viewBox="0 0 16 14" shape-rendering="crispEdges" aria-hidden="true">
+    <g class="truhla-viko">${r(1, 1, 14, 5, '#1d1f2b')}${r(2, 2, 12, 3, '#a8672c')}${r(2, 2, 12, 1, '#c9833f')}${r(7, 3, 2, 3, '#ffd43b')}</g>
+    ${r(2, 5, 12, 2, '#fff3a6')}${r(3, 4, 2, 2, '#c79bff')}${r(7, 4, 3, 2, '#ffd43b')}${r(11, 5, 2, 1, '#8ff5ff')}
+    ${r(1, 6, 14, 8, '#1d1f2b')}${r(2, 7, 12, 6, '#a8672c')}${r(2, 9, 12, 1, '#7c4818')}${r(7, 7, 2, 2, '#e0a418')}</svg>`;
+}
+
 function cil() {
   const v = obr.vysledek;
   const b = barva(obr.barva);
   nastavBarvuListy(b.tmava);
   const d = data.deti.find((x) => x.id === obr.diteId) || dite();
   return `<div class="cil barevne" ${pozadiRutiny(b)}>
-    <div class="pohar">🏆</div>
-    <div class="cil-maskot">${maskot('hura')}</div>
+    ${jsouKostky() ? `<div class="truhla-scena">${truhla()}${hrdina(d.avatar, KRUMPACE[stupen(d.svet.xp)], 'raduje')}</div>
+    <div class="korist" aria-hidden="true">${obr.vytezeno.slice(0, 12).map((x, i) => `<i style="--i:${i};background-image:var(--t-${x})"></i>`).join('')}</div>`
+      : `<div class="pohar">🏆</div><div class="cil-maskot">${maskot('hura')}</div>`}
     <h1>Hotovo, ${esc(d.jmeno)}!</h1>
     <p class="cil-hvezdy" aria-label="Získáno ${v.hvezdy} hvězdiček">${'⭐'.repeat(Math.min(v.hvezdy, 12))}${v.hvezdy > 12 ? ` ×${v.hvezdy}` : ''}${v.hvezdy === 0 ? '👍' : ''}</p>
+    ${obr.kostky ? `<p class="cil-kostky">${kostka} +${obr.kostky} ${tvar(obr.kostky, 'kostka', 'kostky', 'kostek')} do tvého světa</p>` : ''}
+    ${obr.novyKrumpac ? `<div class="novy-krumpac">${krumpac(KRUMPACE[stupen(d.svet.xp)])}<p><b>${KRUMPACE[stupen(d.svet.xp)].nazev}!</b>Dostaneš se hlouběji a máš nové kostky:
+      ${[...KRUMPACE[stupen(d.svet.xp)].kostky].map((z) => `<i class="kostka-ikona" style="background-image:var(--t-${DRUHY[z]})"></i>`).join(' ')}</p></div>` : ''}
     <ul class="cil-souhrn">
       <li>Stihnuto <b>${v.vcas} z ${v.celkem}</b>${v.vseVcas ? ' – všechno! 🎉' : ''}</li>
       ${v.bonus ? `<li>Bonus za všechno včas <b>+${v.bonus} ⭐</b></li>` : ''}
       <li>Čas <b>${formatCas(v.cas)}</b>${v.novyRekord ? ' <span class="rekord">Nový rekord! 🏆</span>' : ''}</li>
       <li>Celkem máš <b>⭐ ${d.hvezdy}</b></li>
     </ul>
-    <footer class="dole"><button class="velke-tlacitko" data-akce="domu" autofocus>Domů 🏠</button></footer>
+    <footer class="dole">${d.svet.kostky
+      ? '<button class="velke-tlacitko" data-akce="svet-z-cile" autofocus>Jdu stavět! ▶</button><button class="tlacitko cil-domu" data-akce="domu">Domů 🏠</button>'
+      : '<button class="velke-tlacitko" data-akce="domu" autofocus>Domů 🏠</button>'}</footer>
   </div>`;
 }
 
@@ -310,11 +567,11 @@ function novyZamek(chyba = false) {
   obr = { typ: 'zamek', a, b, moznosti, chyba };
 }
 
-const ZALOZKY = { rutiny: 'Rutiny', deti: 'Děti', nastaveni: 'Nastavení', historie: 'Historie' };
+const ZALOZKY = { rutiny: 'Rutiny', deti: 'Děti', odmeny: 'Odměny', nastaveni: 'Nastavení', historie: 'Historie' };
 
 function rodic() {
   const z = obr.zalozka || 'rutiny';
-  const obsah = { rutiny: rodicRutiny, deti: rodicDeti, nastaveni: rodicNastaveni, historie: rodicHistorie }[z]();
+  const obsah = { rutiny: rodicRutiny, deti: rodicDeti, odmeny: rodicOdmeny, nastaveni: rodicNastaveni, historie: rodicHistorie }[z]();
   return `<div class="rodic-obr">
     <header class="lista"><button class="kulate" data-akce="domu" aria-label="Zpět domů">←</button><h1>Pro rodiče</h1></header>
     <nav class="zalozky" role="tablist">${Object.entries(ZALOZKY).map(([k, n]) =>
@@ -357,6 +614,8 @@ function prepinac(pole, popis, hodnota) {
 function rodicNastaveni() {
   const n = data.nastaveni;
   return `<div class="nastaveni">
+    <div class="prepinac-radek"><span>🧱 Vzhled</span><span class="melodie">${Object.entries(VZHLEDY).map(([k, x]) =>
+      `<button class="chip ${k === n.vzhled ? 'vybrane' : ''}" data-akce="vzhled" data-id="${k}" aria-pressed="${k === n.vzhled}">${x}</button>`).join('')}</span></div>
     ${prepinac('hudba', '🎵 Hudba při rutině', n.hudba)}
     <label class="prepinac-radek"><span>🔊 Hlasitost</span><input type="range" min="0" max="1" step="0.1" value="${n.hlasitost}" data-pole="hlasitost" aria-label="Hlasitost"></label>
     ${prepinac('hlas', '🗣️ Hlas čte kroky', n.hlas)}
@@ -433,7 +692,7 @@ function vykresliModal() {
     return `<div class="overlay" role="dialog" aria-modal="true" aria-label="Potvrzení"><div class="karta-dialog svetly">
       <p class="dialog-text">${esc(modal.text)}</p>
       <div class="dialog-tlacitka"><button class="tlacitko druhe" data-akce="modal-ne">Zpět</button>
-      <button class="tlacitko nebezpecne" data-akce="modal-ano" autofocus>${esc(modal.ano || 'Ano')}</button></div></div></div>`;
+      <button class="tlacitko ${modal.ok ? 'chci' : 'nebezpecne'}" data-akce="modal-ano" autofocus>${esc(modal.ano || 'Ano')}</button></div></div></div>`;
   }
   if (modal.typ === 'plocha') {
     return `<div class="overlay" role="dialog" aria-modal="true" aria-label="Přidat na plochu"><div class="karta-dialog svetly navod-plocha">
@@ -506,17 +765,18 @@ function hotovo(tlacitko) {
   vibruj(50);
   zvuk.efekt('hotovo');
   if (jeKonec(data.beh)) { dokonciRutinu(); return; }
-  ukazMezihru(v.vysledek.stav === 'vcas');
+  ukazMezihru(v.vysledek.stav === 'vcas', vrstva(beh));
 }
 
-function ukazMezihru(vcas) {
+function ukazMezihru(vcas, ruda) {
   const m = koren.querySelector('.mezihra');
   if (m) {
-    m.innerHTML = `<div class="mezihra-obsah">${vcas ? '<span class="leti-hvezda">⭐</span><b>+1</b>' : '<span class="leti-hvezda">👍</span>'}
-      <p>${nahodne(vcas ? TEXTY.pochvaly : TEXTY.pozde)}</p></div>`;
+    m.innerHTML = `<div class="mezihra-obsah">${vcas ? `<span class="leti-hvezda">${obrazek('⭐')}</span><b>+1</b>` : `<span class="leti-hvezda">${obrazek('👍')}</span>`}
+      <p>${nahodne(vcas ? TEXTY.pochvaly : TEXTY.pozde)}</p>${jsouKostky() ? `<p class="vytezeno"><i class="kostka-ikona" style="background-image:var(--t-${ruda.druh})"></i> Máš ${ruda.nazev}!</p>` : ''}</div>`;
     m.hidden = false;
   }
-  if (vcas) konfety(28);
+  if (jsouKostky()) { koren.querySelector('.kruh-obal')?.classList.add('rozbito'); ulomky(ruda.druh); }
+  else if (vcas) konfety(28);
   posledniFaze = posledniNalada = null;
   setTimeout(() => { if (obr.typ === 'krok') render(); }, MEZIHRA_MS);
 }
@@ -526,6 +786,11 @@ function dokonciRutinu() {
   const v = vyhodnot(beh, data.rekordy[beh.rutinaId] ?? null);
   const d = data.deti.find((x) => x.id === beh.diteId) || dite();
   d.hvezdy += v.hvezdy;
+  const kostky = kostkyZaRutinu(v);
+  const predtim = stupen(d.svet.xp);
+  const vytezeno = beh.vysledky.map((x, i) => (x.stav === 'preskoceno' ? null : vrstva(beh, i).druh)).filter(Boolean);
+  d.svet = { ...d.svet, kostky: d.svet.kostky + kostky, xp: d.svet.xp + v.hvezdy };
+  const novyKrumpac = stupen(d.svet.xp) > predtim;
   if (v.novyRekord) data.rekordy[beh.rutinaId] = v.cas;
   data.historie.unshift({ datum: now(), nazev: beh.nazev, emoji: beh.emoji, jmeno: d.jmeno, hvezdy: v.hvezdy, vcas: v.vcas, celkem: v.celkem, cas: v.cas });
   data.historie = data.historie.slice(0, 30);
@@ -535,9 +800,27 @@ function dokonciRutinu() {
   zvuk.efekt('fanfara');
   mluv(TEXTY.hlas.cil(d.jmeno));
   drzDisplej(false);
-  obr = { typ: 'cil', vysledek: v, barva: beh.barva, diteId: d.id };
+  obr = { typ: 'cil', vysledek: v, kostky, vytezeno, novyKrumpac, barva: beh.barva, diteId: d.id };
   render();
   konfety(80);
+}
+
+/** Úlomky vytěženého bloku se rozletí od středu. */
+function ulomky(druh) {
+  const k = koren.querySelector('.kruh-obal')?.getBoundingClientRect();
+  if (!k || malyPohyb()) return;
+  const obal = document.createElement('div');
+  obal.className = 'konfety';
+  obal.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 24; i++) {
+    const c = document.createElement('b');
+    const uhel = Math.random() * Math.PI * 2, dal = 60 + Math.random() * 130;
+    c.style.cssText = `left:${k.left + k.width / 2 + (Math.random() - 0.5) * k.width * 0.5}px;top:${k.top + k.height / 2 + (Math.random() - 0.5) * k.height * 0.5}px;background-image:var(--t-${druh});
+      --x:${Math.cos(uhel) * dal}px;--y:${Math.sin(uhel) * dal - 40}px`;
+    obal.appendChild(c);
+  }
+  document.body.appendChild(obal);
+  setTimeout(() => obal.remove(), 1200);
 }
 
 function konfety(pocet) {
@@ -588,6 +871,43 @@ const AKCE = {
   domu: () => { modal = null; obr = { typ: 'domu' }; render(); },
   prehled: (el) => { obr = { typ: 'prehled', id: el.dataset.id }; render(); },
   'vyber-dite': (el) => { data.aktivniDite = el.dataset.id; ulozit(); render(); },
+  svet: () => { obr = { typ: 'svet' }; render(); },
+  parcela: () => { obr = { typ: 'parcela' }; render(); },
+  'parcela-vyber': (el) => { obr = { ...obr, vyber: el.dataset.id, novy: null }; render(); },
+  'parcela-klep': (el, e) => { const i = e.target.dataset.i; if (i != null) klepniNaParcelu(Number(i)); },
+  'svet-z-cile': () => { data.aktivniDite = obr.diteId; ulozit(); obr = { typ: 'svet' }; render(); },
+  'svet-dal': () => { obr = { typ: 'svet' }; render(); },
+  'svet-poloz': () => polozVeSvete(),
+  'svet-klep': (el, e) => { const i = e.target.closest('.chybi')?.dataset.i; if (i != null) polozVeSvete(Number(i)); },
+  'svet-vyber': (el) => { const d = dite(); d.svet = vyberStavbu(d.svet, el.dataset.id); ulozit(); obr = { typ: 'svet' }; render(); },
+  odmeny: () => { obr = { typ: 'odmeny' }; render(); },
+  'odmena-chci': (el) => {
+    const o = data.odmeny.find((x) => x.id === el.dataset.id);
+    modal = { typ: 'potvrd', text: `Chceš ${o.nazev} za ${o.cena} ⭐?`, ano: 'Ano, chci!', ok: true, akce: () => {
+      const v = vyberOdmenu(dite(), o, now(), noveId('p'));
+      if (!v) return;
+      dite().hvezdy = v.dite.hvezdy; data.prani.push(v.prani); ulozit();
+      zvuk.nastavHlasitost(data.nastaveni.hlasitost); zvuk.odemkni(); zvuk.efekt('fanfara'); mluv(TEXTY.hlas.prani); konfety(60);
+    } };
+    render();
+  },
+  'prani-splneno': (el) => { data.prani = data.prani.filter((x) => x.id !== el.dataset.id); ulozit(); render(); },
+  'prani-vratit': (el) => {
+    const x = data.prani.find((y) => y.id === el.dataset.id);
+    const d = data.deti.find((y) => y.id === x.diteId);
+    if (d) d.hvezdy += x.cena;
+    data.prani = data.prani.filter((y) => y !== x); ulozit(); render();
+  },
+  'odmena-nova': () => { data.odmeny.push({ id: noveId('o'), emoji: '🎁', nazev: 'Nová odměna', cena: 30 }); ulozit(); render(); },
+  'odmeny-tipy': () => { data.odmeny.push(...TIPY_ODMEN.map((t) => ({ ...t, id: noveId('o') }))); ulozit(); render(); },
+  'odmena-cena': (el) => { const o = data.odmeny.find((x) => x.id === el.dataset.id); o.cena = Math.min(500, Math.max(5, o.cena + 5 * Number(el.dataset.smer))); ulozit(); render(); },
+  'odmena-smaz': (el) => {
+    const o = data.odmeny.find((x) => x.id === el.dataset.id);
+    modal = { typ: 'potvrd', text: `Smazat odměnu „${o.nazev}“?`, ano: 'Smazat', akce: () => { data.odmeny = data.odmeny.filter((x) => x !== o); ulozit(); } };
+    render();
+  },
+  'odmena-emoji': (el) => { const o = data.odmeny.find((x) => x.id === el.dataset.id); modal = { typ: 'emoji', moznosti: EMOJI_ODMEN, vyber: (e) => { o.emoji = e; ulozit(); } }; render(); },
+  vzhled: (el) => { data.nastaveni.vzhled = el.dataset.id; ulozit(); nastavVzhled(); render(); },
   start: () => spustOdpocet(),
   hotovo: (el) => hotovo(el),
   pauza: () => nastavPauzu(true),
@@ -658,7 +978,7 @@ const AKCE = {
   'krok-emoji': (el) => { const id = el.dataset.id; modal = { typ: 'emoji', moznosti: EMOJI_KROKU, vyber: (e) => upravRutinu((r) => { krokRutiny(r, id).emoji = e; }) }; render(); },
   'dite-nove': () => {
     const pouzite = new Set(data.deti.map((d) => d.avatar));
-    data.deti.push({ id: noveId('d'), jmeno: `Dítě ${data.deti.length + 1}`, avatar: AVATARY.find((a) => !pouzite.has(a)) || '🐻', hvezdy: 0 });
+    data.deti.push({ id: noveId('d'), jmeno: `Dítě ${data.deti.length + 1}`, avatar: AVATARY.find((a) => !pouzite.has(a)) || '🐻', hvezdy: 0, svet: novySvet() });
     ulozit(); render();
   },
   'dite-avatar': (el) => { const id = el.dataset.id; modal = { typ: 'emoji', moznosti: AVATARY, vyber: (e) => { data.deti.find((d) => d.id === id).avatar = e; ulozit(); } }; render(); },
@@ -671,6 +991,7 @@ const AKCE = {
     const d = data.deti.find((x) => x.id === el.dataset.id);
     modal = { typ: 'potvrd', text: `Smazat ${d.jmeno}?`, ano: 'Smazat', akce: () => {
       data.deti = data.deti.filter((x) => x.id !== d.id);
+      data.prani = data.prani.filter((x) => x.diteId !== d.id);
       if (data.aktivniDite === d.id) data.aktivniDite = data.deti[0].id;
       ulozit(); } };
     render();
@@ -714,6 +1035,7 @@ koren.addEventListener('input', (e) => {
   if (p === 'rutina-nazev') { const r = rutina(obr.id); r.nazev = el.value.trim() || 'Rutina'; }
   else if (p === 'krok-nazev') { const k = krokRutiny(rutina(obr.id), el.dataset.id); k.nazev = el.value.trim() || 'Krok'; const s = el.closest('.krok-radek')?.querySelector('.ks-nazev'); if (s) s.textContent = k.nazev; }
   else if (p === 'dite-jmeno') { data.deti.find((d) => d.id === el.dataset.id).jmeno = el.value.trim() || 'Dítě'; }
+  else if (p === 'odmena-nazev') { data.odmeny.find((o) => o.id === el.dataset.id).nazev = el.value.trim() || 'Odměna'; }
   else if (p === 'hlasitost') { data.nastaveni.hlasitost = Number(el.value); zvuk.nastavHlasitost(data.nastaveni.hlasitost); }
   else return;
   ulozit();
@@ -747,6 +1069,8 @@ document.addEventListener('visibilitychange', () => {
 
 // ───────────────────────── start ─────────────────────────
 
+pripravTextury();
+nastavVzhled();
 if (data.beh) {
   if (jeKonec(data.beh)) { data.beh = null; ulozit(); }
   else { obr = { typ: 'krok' }; drzDisplej(true); }

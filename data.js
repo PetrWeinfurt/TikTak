@@ -1,5 +1,7 @@
 // Výchozí rutiny, nabídky emoji a texty (cs). Hodnoty časů jsou v sekundách.
 
+import { novySvet } from './motivace.js';
+
 export const VERZE_DAT = 1;
 
 export const BARVY = {
@@ -10,6 +12,8 @@ export const BARVY = {
   malina: { nazev: 'Malina', hlavni: '#ef476f', tmava: '#a4133c', svetla: '#ff8fab' },
   tyrkys: { nazev: 'Tyrkys', hlavni: '#12b5b0', tmava: '#0b6e6b', svetla: '#6fe3df' },
 };
+
+export const VZHLEDY = { kostky: 'Kostičkový', klasicky: 'Původní' };
 
 export const MELODIE = {
   pohoda: 'Pohoda',
@@ -82,10 +86,12 @@ export function vychoziRutiny() {
 export function vychoziData() {
   return {
     verze: VERZE_DAT,
-    nastaveni: { hudba: true, hlasitost: 0.6, hlas: true, vibrace: true },
-    deti: [{ id: 'd1', jmeno: 'Dítě', avatar: '🦊', hvezdy: 0 }],
+    nastaveni: { hudba: true, hlasitost: 0.6, hlas: true, vibrace: true, vzhled: 'kostky' },
+    deti: [{ id: 'd1', jmeno: 'Dítě', avatar: '🦊', hvezdy: 0, svet: novySvet() }],
     aktivniDite: 'd1',
     rutiny: vychoziRutiny(),
+    odmeny: [],
+    prani: [],
     rekordy: {},
     historie: [],
     beh: null,
@@ -104,6 +110,8 @@ export const TEXTY = {
     pripomenuti: (n) => `Haló! ${n}!`,
     odemceno: 'Teď už můžeš kliknout na hotovo.',
     zamceno: 'Ještě chvilku!',
+    stavba: (n) => `Hotovo! ${n} stojí!`,
+    prani: 'Výborně! Řekni to rodičům.',
     cil: (j) => `Hurá, ${j}! Máš hotovo!`,
   },
   maskot: {

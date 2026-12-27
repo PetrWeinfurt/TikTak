@@ -1,5 +1,6 @@
 // Úložiště v localStorage: načtení s kontrolou tvaru, migrace, uložení při každé změně.
-import { vychoziData, VERZE_DAT, BARVY, MELODIE } from './data.js';
+import { vychoziData, VERZE_DAT, BARVY, MELODIE, VZHLEDY } from './data.js';
+import { opravSvet } from './motivace.js';
 
 export const KLIC = 'tiktak.v1';
 
@@ -33,6 +34,8 @@ function opravRutinu(r, i) {
   };
 }
 
+const opravOdmenu = (o, i) => (jeObjekt(o) ? { id: text(o.id, `o${i}`), emoji: text(o.emoji, '🎁'), nazev: text(o.nazev, 'Odměna'), cena: Math.round(cislo(o.cena, 20, 5, 500)) } : null);
+
 /** Migrace starších verzí dat (zatím jen v1). */
 export function migruj(d) {
   if (!jeObjekt(d)) return null;
@@ -53,6 +56,7 @@ export function oprav(surova) {
         jmeno: text(x.jmeno, 'Dítě'),
         avatar: text(x.avatar, '🦊'),
         hvezdy: cislo(x.hvezdy, 0, 0),
+        svet: opravSvet(x.svet, Math.floor(cislo(x.hvezdy, 0, 0))),
       }))
     : v.deti;
   const rutiny = Array.isArray(d.rutiny) ? d.rutiny.map(opravRutinu).filter(Boolean) : v.rutiny;
@@ -63,10 +67,13 @@ export function oprav(surova) {
       hlasitost: cislo(n.hlasitost, v.nastaveni.hlasitost, 0, 1),
       hlas: typeof n.hlas === 'boolean' ? n.hlas : v.nastaveni.hlas,
       vibrace: typeof n.vibrace === 'boolean' ? n.vibrace : v.nastaveni.vibrace,
+      vzhled: VZHLEDY[n.vzhled] ? n.vzhled : v.nastaveni.vzhled,
     },
     deti: deti.length ? deti : v.deti,
     aktivniDite: d.aktivniDite,
     rutiny,
+    odmeny: Array.isArray(d.odmeny) ? d.odmeny.map(opravOdmenu).filter(Boolean) : [],
+    prani: Array.isArray(d.prani) ? d.prani.filter((x) => jeObjekt(x) && deti.some((y) => y.id === x.diteId)).map((x, i) => ({ ...opravOdmenu(x, i), diteId: x.diteId, datum: cislo(x.datum, 0, 0) })) : [],
     rekordy: jeObjekt(d.rekordy) ? d.rekordy : {},
     historie: Array.isArray(d.historie) ? d.historie.filter(jeObjekt).slice(0, 30) : [],
     beh: jeObjekt(d.beh) && Array.isArray(d.beh.kroky) && d.beh.kroky.length ? d.beh : null,
