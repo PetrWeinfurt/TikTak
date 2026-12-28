@@ -7,7 +7,7 @@ import { BARVY, MELODIE, EMOJI_KROKU, EMOJI_RUTIN, AVATARY, TEXTY, VZHLEDY, vych
 import { nacti, uloz, noveId } from './uloziste.js';
 import { Prehravac, rekni } from './zvuk.js';
 import {
-  vadaPinu, nastavPin, stavPinu, overPin, PIN_OBNOVA_MS, keKontrole, podezreleRychle, ohodnotZaznam, potvrdZaznam,
+  vadaPinu, nastavPin, stavPinu, overPin, PIN_OBNOVA_MS, keKontrole, podezreleRychle, ohodnotZaznam, potvrdZaznam, zamitniZaznam, cekajici,
 } from './kontrola.js';
 import { maskot, maskotZKostek } from './maskot.js';
 import { pripravTextury, pixelEmoji, hrdina, krumpac } from './textury.js';
@@ -17,7 +17,7 @@ import {
   vyberOdmenu, TIPY_ODMEN, EMOJI_ODMEN,
 } from './motivace.js';
 
-const VERZE = '2.1.0+06c6c90';
+const VERZE = '2.2.0+a5b6ac4';
 const koren = document.getElementById('app');
 const zvuk = new Prehravac();
 let data = nacti();
@@ -80,12 +80,12 @@ function render() {
   const stejna = koren.dataset.obr === obr.typ;
   if (tik && obr.typ !== 'krok') { clearInterval(tik); tik = null; }
   koren.dataset.obr = obr.typ;
-  const R = { domu, prehled, odpocet, krok: krokObr, cekani, kontrola: kontrolaObr, cil, svet: svetObr, parcela: parcelaObr, odmeny: odmenyObr, zamek, rodic, editor }[obr.typ] || domu;
+  const R = { domu, prehled, odpocet, krok: krokObr, cekani, zamitnuto, kontrola: kontrolaObr, cil, svet: svetObr, parcela: parcelaObr, odmeny: odmenyObr, zamek, rodic, editor }[obr.typ] || domu;
   koren.innerHTML = R() + (modal ? vykresliModal() : '');
   document.body.dataset.obr = obr.typ;
   if (stejna) window.scrollTo(0, y); else window.scrollTo(0, 0);
   if (obr.typ === 'krok') { aktualizujKrok(); if (!tik) tik = setInterval(aktualizujKrok, 250); }
-  if (!['krok', 'odpocet', 'prehled', 'cekani', 'cil'].includes(obr.typ)) nastavBarvuListy(['domu', 'svet', 'parcela', 'odmeny'].includes(obr.typ) ? (jsouKostky() ? '#6cb9f2' : '#ffb703') : '#f4f1ff');
+  if (!['krok', 'odpocet', 'prehled', 'cekani', 'zamitnuto', 'cil'].includes(obr.typ)) nastavBarvuListy(['domu', 'svet', 'parcela', 'odmeny'].includes(obr.typ) ? (jsouKostky() ? '#6cb9f2' : '#ffb703') : '#f4f1ff');
   koren.querySelector('[autofocus]')?.focus();
 }
 
@@ -97,13 +97,14 @@ function domu() {
     ? `<nav class="deti" aria-label="Kdo jde?">${data.deti.map((x) => `
         <button class="dite-chip ${x.id === d.id ? 'vybrane' : ''}" data-akce="vyber-dite" data-id="${x.id}" aria-pressed="${x.id === d.id}">
           <span class="dite-avatar">${obrazek(x.avatar)}</span>${esc(x.jmeno)}</button>`).join('')}</nav>` : '';
+  const zamceno = cekajici(data.kontrola, d.id);
   const karty = data.rutiny.map((r) => {
     const b = barva(r.barva);
     const rek = data.rekordy[r.id];
-    return `<button class="rutina-karta" data-akce="prehled" data-id="${r.id}" style="--b:${b.hlavni};--bt:${b.tmava};--bs:${b.svetla}">
+    return `<button class="rutina-karta ${zamceno ? 'zamcena' : ''}" data-akce="prehled" data-id="${r.id}" style="--b:${b.hlavni};--bt:${b.tmava};--bs:${b.svetla}">
       <span class="rk-emoji">${obrazek(r.emoji)}</span>
       <span class="rk-nazev">${esc(r.nazev)}</span>
-      <span class="rk-info">${r.kroky.length} ${r.kroky.length === 1 ? 'krok' : r.kroky.length < 5 ? 'kroky' : 'kroků'} · ${delkaRutiny(r)} min</span>
+      <span class="rk-info">${zamceno ? '🔒 Nejdřív truhla' : `${r.kroky.length} ${r.kroky.length === 1 ? 'krok' : r.kroky.length < 5 ? 'kroky' : 'kroků'} · ${delkaRutiny(r)} min`}</span>
       ${rek ? `<span class="rk-rekord">🏆 ${formatCas(rek)}</span>` : ''}
     </button>`;
   }).join('');
@@ -520,11 +521,13 @@ const ukoluRodice = () => data.kontrola.length + data.prani.length;
 
 /** Doma: odemčená truhla, rutiny čekající na rodiče a běžící obnova PINu. */
 function stavKontroly(d) {
-  const t = data.truhly.filter((x) => x.diteId === d.id);
+  const t = data.truhly.filter((x) => x.diteId === d.id && !x.zamitnuto);
+  const n = data.truhly.find((x) => x.diteId === d.id && x.zamitnuto);
   const c = data.kontrola.filter((x) => x.diteId === d.id);
   data.pin = stavPinu(data.pin, now());
   const zbyva = data.pin.obnovaOd ? Math.ceil((data.pin.obnovaOd + PIN_OBNOVA_MS - now()) / 3600_000) : 0;
   return `${t.length ? `<button class="stav-karta odemceno" data-akce="truhla-otevri" data-id="${t[0].id}">${truhla(true)}<span><b>Truhla je odemčená!</b><small>${esc(t[0].nazev)} – otevři ji</small></span></button>` : ''}
+    ${n ? `<button class="stav-karta varovani" data-akce="truhla-otevri" data-id="${n.id}">${truhla(true)}<span><b>Truhla zůstala zavřená</b><small>${esc(n.nazev)} – zkus to znovu</small></span></button>` : ''}
     ${c.length ? `<button class="stav-karta" data-akce="kontrola-seznam">${truhla(true)}<span><b>Truhla čeká na rodiče</b><small>${esc(c[0].nazev)}${c.length > 1 ? ` a ${c.length - 1} další` : ''}</small></span></button>` : ''}
     ${data.pin.otisk ? '' : '<button class="stav-karta" data-akce="zamek"><span><b>🔑 Rodiče, nastavte si PIN</b><small>Bez něj si body potvrdí kdokoli.</small></span></button>'}
     ${zbyva ? `<button class="stav-karta varovani" data-akce="zamek"><span><b>Někdo ruší rodičovský PIN</b><small>Zruší se za ${zbyva} h. Rodiče: zadáním PINu to zastavíte.</small></span></button>` : ''}`;
@@ -548,6 +551,20 @@ function cekani() {
   </div>`;
 }
 
+/** Rodič truhlu neotevřel: žádné body, dítě to může dodělat a zkusit znovu. */
+function zamitnuto() {
+  const d = data.deti.find((x) => x.id === obr.diteId) || dite();
+  const b = barva(obr.barva);
+  nastavBarvuListy(b.tmava);
+  return `<div class="cil cekani barevne" ${pozadiRutiny(b)}>
+    <div class="truhla-scena">${truhla(true)}${jsouKostky() ? hrdina(d.avatar, KRUMPACE[stupen(d.svet.xp)], 'stoji') : `<div class="cil-maskot">${maskot('vesele')}</div>`}</div>
+    <h1>Ještě to není ono</h1>
+    <p class="cil-kostky">Truhla zůstala zavřená. Domluv se s rodiči, co dodělat, a zkus to znovu.</p>
+    <footer class="dole">${rutina(obr.rutinaId) ? `<button class="velke-tlacitko" data-akce="prehled" data-id="${esc(obr.rutinaId)}">Zkusit znovu ▶</button>` : ''}
+      <button class="tlacitko cil-domu" data-akce="domu">Domů 🏠</button></footer>
+  </div>`;
+}
+
 const STAV_KROKU = { vcas: 'včas', pozde: 'pozdě' };
 
 /** Rodič projde kroky a neudělané vypne. */
@@ -565,6 +582,7 @@ function kontrolaObr() {
         <span class="r-text"><b>${esc(k.nazev)}</b><small>${STAV_KROKU[k.stav]}, za ${formatCas(k.trvani)}</small>${podezreleRychle(k) ? '<small class="rychle">⚡ podezřele rychle</small>' : ''}</span>
         <input type="checkbox" role="switch" class="prepinac" data-pole="kontrola-krok" data-id="${i}" ${obr.neuznane.includes(i) ? '' : 'checked'} aria-label="Uznat: ${esc(k.nazev)}"></label></li>`)).join('')}</ul>
     <button class="velke-tlacitko" data-akce="kontrola-potvrd">Potvrdit ⭐ ${v.hvezdy}</button>
+    <button class="tlacitko nebezpecne zamitnout" data-akce="kontrola-zamitni">Zamítnout truhlu</button>
     ${v.bonus ? `<p class="kontrola-uvod">Z toho bonus za všechno včas: ${v.bonus}.</p>` : ''}
   </div>`;
 }
@@ -585,11 +603,25 @@ function potvrdKontrolu() {
   else { obr = { typ: 'rodic', zalozka: 'kontrola' }; render(); }
 }
 
+function zamitniKontrolu() {
+  const z = data.kontrola.find((x) => x.id === obr.id);
+  if (!z) return;
+  const v = ohodnotZaznam(z, z.kroky.map((_, i) => i));
+  data.historie.unshift({ datum: z.datum, nazev: z.nazev, emoji: z.emoji, jmeno: data.deti.find((x) => x.id === z.diteId)?.jmeno || '', hvezdy: 0, vcas: 0, celkem: v.celkem, cas: v.cas, zamitnuto: true });
+  data.historie = data.historie.slice(0, 30);
+  data.kontrola = data.kontrola.filter((x) => x !== z);
+  data.truhly.push(zamitniZaznam(z));
+  ulozit();
+  if (obr.hned) otevriTruhlu(z.id);
+  else obr = { typ: 'rodic', zalozka: 'kontrola' };
+}
+
 function otevriTruhlu(id) {
   const t = data.truhly.find((x) => x.id === id);
   if (!t) { obr = { typ: 'domu' }; render(); return; }
   data.truhly = data.truhly.filter((x) => x !== t);
   ulozit();
+  if (t.zamitnuto) { obr = { typ: 'zamitnuto', diteId: t.diteId, rutinaId: t.rutinaId, barva: t.barva }; render(); return; }
   obr = { typ: 'cil', vysledek: t.vysledek, kostky: t.kostky, vytezeno: t.vytezeno, novyKrumpac: t.novyKrumpac, barva: t.barva, diteId: t.diteId };
   zvuk.nastavHlasitost(data.nastaveni.hlasitost); zvuk.odemkni(); zvuk.efekt('fanfara');
   render();
@@ -764,7 +796,7 @@ function rodicHistorie() {
   return `<ul class="seznam historie">${data.historie.map((h) => `
     <li class="radek"><span class="r-emoji">${h.emoji || '⭐'}</span>
     <span class="r-text"><b>${esc(h.nazev)}</b><small>${new Date(h.datum).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${esc(h.jmeno)}</small></span>
-    <span class="r-akce"><small>${h.vcas}/${h.celkem} · ${formatCas(h.cas)}</small> <b>⭐ ${h.hvezdy}</b></span></li>`).join('')}</ul>`;
+    <span class="r-akce"><small>${h.zamitnuto ? 'zamítnuto' : `${h.vcas}/${h.celkem}`} · ${formatCas(h.cas)}</small> <b>⭐ ${h.hvezdy}</b></span></li>`).join('')}</ul>`;
 }
 
 function stepper(akce, id, hodnota, popis, vypnuto = false) {
@@ -992,7 +1024,11 @@ function krokCasu(hodnota, smer) {
 
 const AKCE = {
   domu: () => { modal = null; obr = { typ: 'domu' }; render(); },
-  prehled: (el) => { obr = { typ: 'prehled', id: el.dataset.id }; render(); },
+  prehled: (el) => {
+    const z = cekajici(data.kontrola, dite().id);
+    obr = z ? { typ: 'cekani', id: z.id } : { typ: 'prehled', id: el.dataset.id };
+    render();
+  },
   'vyber-dite': (el) => { data.aktivniDite = el.dataset.id; ulozit(); render(); },
   svet: () => { obr = { typ: 'svet' }; render(); },
   parcela: () => { obr = { typ: 'parcela' }; render(); },
@@ -1031,7 +1067,7 @@ const AKCE = {
   },
   'odmena-emoji': (el) => { const o = data.odmeny.find((x) => x.id === el.dataset.id); modal = { typ: 'emoji', moznosti: EMOJI_ODMEN, vyber: (e) => { o.emoji = e; ulozit(); } }; render(); },
   vzhled: (el) => { data.nastaveni.vzhled = el.dataset.id; ulozit(); nastavVzhled(); render(); },
-  start: () => spustOdpocet(),
+  start: () => { if (!cekajici(data.kontrola, dite().id)) spustOdpocet(); },
   hotovo: (el) => hotovo(el),
   pauza: () => nastavPauzu(true),
   pokracuj: () => nastavPauzu(false),
@@ -1063,6 +1099,10 @@ const AKCE = {
   'kontrola-otevri': (el) => { obr = { typ: 'kontrola', id: el.dataset.id, neuznane: [] }; render(); },
   'kontrola-zpet': () => { obr = obr.hned ? { typ: 'cekani', id: obr.id } : { typ: 'rodic', zalozka: 'kontrola' }; render(); },
   'kontrola-potvrd': () => potvrdKontrolu(),
+  'kontrola-zamitni': () => {
+    modal = { typ: 'potvrd', text: 'Zamítnout celou truhlu? Dítě nedostane nic a může rutinu zkusit znovu.', ano: 'Zamítnout', akce: zamitniKontrolu };
+    render();
+  },
   'truhla-otevri': (el) => otevriTruhlu(el.dataset.id),
   rodic: () => { obr = { typ: 'rodic', zalozka: 'rutiny' }; render(); },
   zalozka: (el) => { obr = { typ: 'rodic', zalozka: el.dataset.id }; render(); },

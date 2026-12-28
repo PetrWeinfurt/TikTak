@@ -60,6 +60,14 @@ export function ohodnotZaznam(z, neuznane = [], rekord = null) {
   return { ...vyhodnot({ vysledky }, rekord), uznano: vysledky.filter((v) => v.stav === 'vcas' || v.stav === 'pozde').length, vysledky };
 }
 
+/** Rutina dítěte, která čeká na rodiče – dokud tu je, další nejde spustit. */
+export const cekajici = (kontrola, diteId) => kontrola.find((z) => z.diteId === diteId) || null;
+
+/** Rodič zamítl: nepřipíše se nic, dítě dostane jen vzkaz (místo truhly) a může rutinu zkusit znovu. */
+export const zamitniZaznam = (z) => ({
+  id: z.id, diteId: z.diteId, rutinaId: z.rutinaId, nazev: z.nazev, barva: z.barva, zamitnuto: true, vysledek: {}, vytezeno: [],
+});
+
 /** Rodič potvrdil: připíše dítěti hvězdičky, kostky a zkušenost. Vrací { dite, truhla, v }. */
 export function potvrdZaznam(z, dite, neuznane = [], rekord = null) {
   const { vysledky, ...v } = ohodnotZaznam(z, neuznane, rekord);

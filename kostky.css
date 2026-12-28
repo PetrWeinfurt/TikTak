@@ -268,3 +268,5 @@
 .stav-karta.varovani { background: #ffe1e1; }
 [data-vzhled=kostky] .stav-karta { border: 3px solid var(--obrys); box-shadow: var(--hrana); font-family: var(--pix); }
 .cekani .truhla-scena .cil-maskot .maskot { margin: 0; }
+.rutina-karta.zamcena { filter: grayscale(.75); opacity: .75; }
+.zamitnout { display: block; width: 100%; min-height: 52px; margin: 14px 0; }
