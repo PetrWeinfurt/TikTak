@@ -1,6 +1,7 @@
 // Úložiště v localStorage: načtení s kontrolou tvaru, migrace, uložení při každé změně.
 import { vychoziData, VERZE_DAT, BARVY, MELODIE, VZHLEDY } from './data.js';
 import { opravSvet } from './motivace.js';
+import { novyPinStav } from './kontrola.js';
 
 export const KLIC = 'tiktak.v1';
 
@@ -35,6 +36,21 @@ function opravRutinu(r, i) {
 }
 
 const opravOdmenu = (o, i) => (jeObjekt(o) ? { id: text(o.id, `o${i}`), emoji: text(o.emoji, '🎁'), nazev: text(o.nazev, 'Odměna'), cena: Math.round(cislo(o.cena, 20, 5, 500)) } : null);
+
+function opravPin(p) {
+  if (!jeObjekt(p)) return novyPinStav();
+  return { otisk: typeof p.otisk === 'string' && p.otisk ? p.otisk : null, chyby: cislo(p.chyby, 0, 0), blokDo: cislo(p.blokDo, 0, 0), obnovaOd: cislo(p.obnovaOd, 0, 0) };
+}
+
+const STAVY = ['vcas', 'pozde', 'preskoceno'];
+function opravZaznam(z, i) {
+  if (!jeObjekt(z) || !Array.isArray(z.kroky)) return null;
+  return {
+    id: text(z.id, `z${i}`), datum: cislo(z.datum, 0, 0), diteId: z.diteId, rutinaId: text(z.rutinaId, ''), nazev: text(z.nazev, 'Rutina'),
+    emoji: text(z.emoji, '⭐'), barva: BARVY[z.barva] ? z.barva : 'more',
+    kroky: z.kroky.filter((k) => jeObjekt(k) && STAVY.includes(k.stav)).map((k) => ({ emoji: text(k.emoji, '⭐'), nazev: text(k.nazev, 'Krok'), limit: cislo(k.limit, 300, 10, 3600), stav: k.stav, trvani: cislo(k.trvani, 0, 0) })),
+  };
+}
 
 /** Migrace starších verzí dat (zatím jen v1). */
 export function migruj(d) {
@@ -74,6 +90,9 @@ export function oprav(surova) {
     rutiny,
     odmeny: Array.isArray(d.odmeny) ? d.odmeny.map(opravOdmenu).filter(Boolean) : [],
     prani: Array.isArray(d.prani) ? d.prani.filter((x) => jeObjekt(x) && deti.some((y) => y.id === x.diteId)).map((x, i) => ({ ...opravOdmenu(x, i), diteId: x.diteId, datum: cislo(x.datum, 0, 0) })) : [],
+    pin: opravPin(d.pin),
+    kontrola: Array.isArray(d.kontrola) ? d.kontrola.map(opravZaznam).filter((z) => z && deti.some((y) => y.id === z.diteId)) : [],
+    truhly: Array.isArray(d.truhly) ? d.truhly.filter((t) => jeObjekt(t) && jeObjekt(t.vysledek) && Array.isArray(t.vytezeno) && deti.some((y) => y.id === t.diteId)) : [],
     rekordy: jeObjekt(d.rekordy) ? d.rekordy : {},
     historie: Array.isArray(d.historie) ? d.historie.filter(jeObjekt).slice(0, 30) : [],
     beh: jeObjekt(d.beh) && Array.isArray(d.beh.kroky) && d.beh.kroky.length ? d.beh : null,

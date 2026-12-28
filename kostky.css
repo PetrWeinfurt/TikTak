@@ -246,3 +246,25 @@
 .motivace { margin-top: 12px; }
 @media (min-width: 700px) { [data-vzhled=kostky] .domu { background-position: left 0 bottom var(--d), left 0 bottom 0, right 90px top calc(var(--st) + 90px), 0 calc(var(--st) + 76px), 0 0; }
   [data-vzhled=kostky] .domu.nocni { background-position: left 0 bottom var(--d), left 0 bottom 0, right 90px top calc(var(--st) + 90px), 0 0, 0 0; } }
+
+/* ───────── PIN a kontrola rodičem ───────── */
+.zamek .zamek-otazka { margin: 5vh 0 10px; }
+.pin-tecky { display: flex; justify-content: center; gap: 18px; margin: 16px auto 0; }
+.pin-tecky i { width: 22px; height: 22px; border: 3px solid var(--text); border-radius: 50%; }
+.pin-tecky .plna { background: var(--text); }
+.zamek .chyba { min-height: 1.5em; margin: 12px auto; }
+.zamek .zamek-moznosti { max-width: 340px; }
+.zapomenuty { display: block; margin-top: 24px; }
+.kontrola-uvod { text-align: center; font-weight: 700; color: var(--text-2); margin-bottom: 14px; }
+.kontrola-krok { cursor: pointer; }
+.kontrola-radek { flex-wrap: wrap; } .kontrola-radek .r-text { flex: 1 1 60%; } .kontrola-radek .tlacitko { margin-left: auto; }
+.r-text small.rychle { color: #a4133c; }
+.zalozky { display: grid; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 600px) { .zalozky { grid-template-columns: repeat(3, 1fr); } }
+.stav-karta { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; margin: 12px 0 4px; padding: 8px 14px; border: 0; border-radius: var(--radius); background: #fff; color: var(--text); text-align: left; box-shadow: 0 6px 0 rgba(31,37,71,.15); }
+.stav-karta .truhla { width: 54px; flex: none; }
+.stav-karta b, .stav-karta small { display: block; } .stav-karta b { font-size: 1.15rem; font-weight: 900; } .stav-karta small { font-weight: 700; }
+.stav-karta.odemceno { background: #ffd75e; } .stav-karta.odemceno .truhla { animation: poskok .8s steps(4) infinite; }
+.stav-karta.varovani { background: #ffe1e1; }
+[data-vzhled=kostky] .stav-karta { border: 3px solid var(--obrys); box-shadow: var(--hrana); font-family: var(--pix); }
+.cekani .truhla-scena .cil-maskot .maskot { margin: 0; }

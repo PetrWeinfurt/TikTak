@@ -1,6 +1,7 @@
 // Výchozí rutiny, nabídky emoji a texty (cs). Hodnoty časů jsou v sekundách.
 
 import { novySvet } from './motivace.js';
+import { novyPinStav } from './kontrola.js';
 
 export const VERZE_DAT = 1;
 
@@ -92,6 +93,9 @@ export function vychoziData() {
     rutiny: vychoziRutiny(),
     odmeny: [],
     prani: [],
+    pin: novyPinStav(),
+    kontrola: [], // dokončené rutiny, které čekají na rodiče
+    truhly: [],   // potvrzené rutiny, jejichž truhlu dítě ještě neotevřelo
     rekordy: {},
     historie: [],
     beh: null,
@@ -112,7 +116,7 @@ export const TEXTY = {
     zamceno: 'Ještě chvilku!',
     stavba: (n) => `Hotovo! ${n} stojí!`,
     prani: 'Výborně! Řekni to rodičům.',
-    cil: (j) => `Hurá, ${j}! Máš hotovo!`,
+    cil: (j) => `Hurá, ${j}! Máš hotovo! Zavolej rodiče, ať odemkne truhlu.`,
   },
   maskot: {
     vesele: ['Jdeme na to!', 'Zvládneš to!', 'Jsi borec!', 'To dáš!'],

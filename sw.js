@@ -1,7 +1,7 @@
 // Service worker: appka funguje offline. Verzi doplní build (nová verze = nová mezipaměť).
-const VERZE = '2.0.0+65ec09b';
+const VERZE = '2.1.0+06c6c90';
 const CACHE = 'tiktak-' + VERZE;
-const SOUBORY = ['./', 'index.html', 'styl.css', 'kostky.css', 'app.js', 'logika.js', 'data.js', 'uloziste.js', 'zvuk.js', 'maskot.js', 'motivace.js', 'textury.js',
+const SOUBORY = ['./', 'index.html', 'styl.css', 'kostky.css', 'app.js', 'logika.js', 'data.js', 'uloziste.js', 'zvuk.js', 'maskot.js', 'motivace.js', 'kontrola.js', 'textury.js',
   'pismo/jersey-10-latin-400-normal.woff2', 'pismo/jersey-10-latin-ext-400-normal.woff2',
   'manifest.webmanifest', 'ikony/ikona.svg', 'ikony/ikona-192.png', 'ikony/ikona-512.png', 'ikony/ikona-maskable-512.png', 'ikony/apple-touch-icon.png'];
 

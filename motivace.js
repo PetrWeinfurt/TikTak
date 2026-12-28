@@ -65,9 +65,9 @@ export function opravSvet(s, hvezdy = 0) {
   };
 }
 
-/** Kostky za rutinu = hvězdičky; za dokončenou rutinu vždy aspoň jedna, i když bylo všechno pozdě. */
+/** Kostky za rutinu = hvězdičky; aspoň jedna, když rodič uznal aspoň jeden krok, i kdyby byl pozdě. */
 export function kostkyZaRutinu(v) {
-  return v.celkem > 0 ? Math.max(1, v.hvezdy) : 0;
+  return v.uznano > 0 ? Math.max(1, v.hvezdy) : 0;
 }
 
 /** Položí kostku (bez indexu další v pořadí). Vrací { svet, index, hotovo } nebo null, když to nejde. */
